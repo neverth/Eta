@@ -39,6 +39,14 @@ class SharedFolderMountsTest {
         )
         assertEquals(
             SharedFolderMounts.SourceError.FORBIDDEN_ROOT,
+            SharedFolderMounts.validateSource("/storage/emulated/0/Documents/YangAssistant", existing),
+        )
+        assertEquals(
+            SharedFolderMounts.SourceError.FORBIDDEN_ROOT,
+            SharedFolderMounts.validateSource("/sdcard/Documents/YangAssistant/sub", existing),
+        )
+        assertEquals(
+            SharedFolderMounts.SourceError.FORBIDDEN_ROOT,
             SharedFolderMounts.validateSource(
                 "/data/user/0/app/files/terminal/alpine/rootfs",
                 existing,
@@ -134,7 +142,7 @@ class SharedFolderMountsTest {
         assertTrue(payload.contains("\$eta_rootfs/workspace/mounts/dl\" bind"))
         assertTrue(payload.contains("\$eta_rootfs/workspace/mounts/app\" bind"))
         // 共享挂载必须在 workspace bind 之后执行，目标路径才落在已挂载的 workspace 上。
-        val workspaceBind = payload.indexOf("eta_mount_required /data/local/tmp/eta")
+        val workspaceBind = payload.indexOf("eta_mount_required ${io.github.mangi.eta.agent.terminal.TerminalRuntime.ROOT_WORKSPACE_PATH}")
         val sharedMount = payload.indexOf("workspace/mounts/dl")
         assertTrue(workspaceBind >= 0 && sharedMount > workspaceBind)
         // 挂载点建在会话内的 tmpfs 上，不在宿主工作区留下同名空目录。

@@ -43,6 +43,7 @@ internal object RootAccess {
     private var lastAutoRetryAtElapsedMs: Long = 0L
 
     fun initialize(context: Context) {
+        RootBridgeClient.init(context)
         synchronized(this) {
             if (preferences != null) return
             preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -96,6 +97,7 @@ internal object RootAccess {
     }
 
     private fun startProbe(context: Context, explicit: Boolean): Job = synchronized(this) {
+        RootBridgeClient.init(context)
         probeJob?.takeIf { it.isActive }?.let { return@synchronized it }
         val prefs = preferences ?: context.applicationContext
             .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -156,10 +158,12 @@ internal object RootAccess {
         }.also { probeJob = it }
     }
 
-    private fun suExists(): Boolean = System.getenv("PATH").orEmpty()
-        .split(File.pathSeparatorChar)
-        .filter(String::isNotBlank)
-        .any { path -> File(path, "su").let { it.isFile && it.canExecute() } }
+    private fun suExists(): Boolean =
+        RootBridgeClient.isConfigured() ||
+            System.getenv("PATH").orEmpty()
+                .split(File.pathSeparatorChar)
+                .filter(String::isNotBlank)
+                .any { path -> File(path, "su").let { it.isFile && it.canExecute() } }
 }
 
 internal fun shouldRequestRoot(explicit: Boolean, attempted: Boolean, wasGranted: Boolean): Boolean =

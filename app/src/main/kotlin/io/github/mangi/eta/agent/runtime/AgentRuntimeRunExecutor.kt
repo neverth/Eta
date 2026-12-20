@@ -378,8 +378,14 @@ internal class AgentRuntimeRunExecutor(
                     null
                 }
             val deviceProfile = AgentDeviceProfile.current()
+            val defaultWorkspaceGuidance = if (projectContext == null) {
+                runCatching { ProjectRunContext.loadDefaultWorkspaceGuidance(baseTerminalContext) }.getOrNull()
+            } else {
+                null
+            }
             val extraSystemContext = listOfNotNull(
                 projectContext?.buildSystemGuidance()?.takeIf { it.isNotBlank() },
+                defaultWorkspaceGuidance?.takeIf { it.isNotBlank() },
                 scheduledRunContext?.buildSystemGuidance()?.takeIf { it.isNotBlank() },
             ).joinToString("\n\n")
 

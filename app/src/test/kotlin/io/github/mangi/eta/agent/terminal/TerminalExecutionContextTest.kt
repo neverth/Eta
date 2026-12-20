@@ -52,11 +52,11 @@ class TerminalExecutionContextTest {
 
         assertEquals(LinuxExecutionBackend.CHROOT, context.linuxBackend)
         assertEquals("root", context.linuxIdentity)
-        assertEquals("/data/local/tmp/eta", context.linuxHostWorkspacePath)
+        assertEquals(TerminalRuntime.ROOT_WORKSPACE_PATH, context.linuxHostWorkspacePath)
         // Root Shell 与 Linux /workspace 落在同一物理目录；App 身份无权访问，只能用私有工作区。
-        assertEquals("/data/local/tmp/eta", context.androidWorkspaceFor("root"))
+        assertEquals(TerminalRuntime.ROOT_WORKSPACE_PATH, context.androidWorkspaceFor("root"))
         assertEquals(workspace, context.androidWorkspaceFor("user"))
-        assertEquals("/data/local/tmp/eta", context.androidCwdFor("root"))
+        assertEquals(TerminalRuntime.ROOT_WORKSPACE_PATH, context.androidCwdFor("root"))
     }
 
     @Test fun legacyProotKeepsTheExistingPrivateWorkspace() {
@@ -121,8 +121,8 @@ class TerminalExecutionContextTest {
             userWorkspacePath = "/eta/workspace",
         )
         val rooted = context.description(rootAvailable = true)
-        assertTrue(rooted.contains("android (default): identity=root, cwd=\"/data/local/tmp/eta\""))
-        assertTrue(rooted.contains("workspace_bind: Linux \"/workspace\" <-> Android \"/data/local/tmp/eta\""))
+        assertTrue(rooted.contains("android (default): identity=root, cwd=\"${TerminalRuntime.ROOT_WORKSPACE_PATH}\""))
+        assertTrue(rooted.contains("workspace_bind: Linux \"/workspace\" <-> Android \"${TerminalRuntime.ROOT_WORKSPACE_PATH}\""))
         assertTrue(context.description(rootAvailable = false).contains("android (default): identity=user, cwd=\"/eta/workspace\""))
     }
 

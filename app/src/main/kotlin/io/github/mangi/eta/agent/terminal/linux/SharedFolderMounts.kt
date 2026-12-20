@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.mangi.eta.agent.terminal.LinuxDistribution
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
+import io.github.mangi.eta.agent.terminal.TerminalRuntime
 import io.github.mangi.eta.config.Prefs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,11 +27,11 @@ internal object SharedFolderMounts {
     const val MAX_MOUNTS = 16
     const val LINUX_MOUNTS_ROOT = "/workspace/mounts"
     /** chroot 挂载点在宿主工作区的对应位置；只是空挂载点，不是共享内容，仅用于清理旧版本留下的空目录。 */
-    const val ANDROID_MOUNTS_ROOT = "/data/local/tmp/eta/mounts"
+    const val ANDROID_MOUNTS_ROOT = "${TerminalRuntime.ROOT_WORKSPACE_PATH}/mounts"
 
     private val NAME_PATTERN = Regex("[A-Za-z0-9._-]{1,48}")
 
-    /** 挂载源禁区：系统关键树、workspace 自身（环境里本就完整可见）与 /。 */
+    /** 挂载源禁区：系统关键树、内部运行态目录、workspace 自身（环境里本就完整可见）与 /。 */
     private val FORBIDDEN_ROOTS = listOf(
         "/",
         "/proc",
@@ -40,7 +41,9 @@ internal object SharedFolderMounts {
         "/vendor",
         "/apex",
         "/product",
-        "/data/local/tmp/eta",
+        TerminalRuntime.ROOT_INTERNAL_DIR,
+        TerminalRuntime.ROOT_WORKSPACE_PATH,
+        "/sdcard/Documents/YangAssistant",
     )
 
     enum class SourceError {

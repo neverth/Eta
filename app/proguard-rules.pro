@@ -28,6 +28,11 @@
     public <init>();
 }
 
+# 本地 uid=0 Root 守护桥通过 app_process 以反射类名直接启动
+-keep class io.github.mangi.eta.agent.device.RootBridgeDaemonMain {
+    public static void main(java.lang.String[]);
+}
+
 # R8 默认规则已覆盖 Compose 运行时；Miuix 图标是普通 Kotlin 代码，允许 R8 裁掉未使用图标。
 # -dontwarn 仅抑制 KMP 依赖在 Android 侧可能出现的可选平台 warning，不阻止裁剪。
 -dontwarn top.yukonga.miuix.**

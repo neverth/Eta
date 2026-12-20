@@ -23,8 +23,16 @@ internal fun TerminalExecutionContext.linuxPathOf(androidPath: String): String? 
         .maxByOrNull { (source, _) -> source.length }
         ?.let { (source, name) -> return "${SharedFolderMounts.LINUX_MOUNTS_ROOT}/$name${path.removePrefix(source)}" }
     val hostWorkspace = SharedFolderMounts.normalizeSourcePath(linuxHostWorkspacePath)
-    if (hostWorkspace != null && path.isWithin(hostWorkspace)) {
-        val suffix = path.removePrefix(hostWorkspace)
+    val workspaceAlias = hostWorkspace
+        ?.takeIf { it.isWithin(SHARED_STORAGE) }
+        ?.let { SDCARD + it.removePrefix(SHARED_STORAGE) }
+    val matchedWorkspace = when {
+        hostWorkspace != null && path.isWithin(hostWorkspace) -> hostWorkspace
+        workspaceAlias != null && path.isWithin(workspaceAlias) -> workspaceAlias
+        else -> null
+    }
+    if (matchedWorkspace != null) {
+        val suffix = path.removePrefix(matchedWorkspace)
         // 宿主侧 mounts 子目录只是 chroot 挂载点，真实内容在各共享文件夹的源目录。
         if (suffix.removePrefix("/").isWithin(MOUNTS_DIR)) return null
         return linuxWorkspacePath + suffix

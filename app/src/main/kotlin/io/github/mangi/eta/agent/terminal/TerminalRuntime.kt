@@ -14,7 +14,10 @@ internal enum class LinuxExecutionBackend(val wireName: String) {
 
 /** App 进程的终端运行条件；读取能力不会触发 su 授权。 */
 internal object TerminalRuntime {
-    const val ROOT_WORKSPACE_PATH = "/data/local/tmp/eta"
+    /** Eta 内部机器运行态目录（.busybox 符号链接、daemon PID/日志等），留在真实 Linux 文件系统以支持 +x 与 symlink。 */
+    const val ROOT_INTERNAL_DIR = "/data/local/tmp/eta"
+    /** 用户默认公开工作区（与 YangAssistant / assistant-hub 统一，免 Root ADB 与文件管理器均可直读）。 */
+    const val ROOT_WORKSPACE_PATH = "/storage/emulated/0/Documents/YangAssistant"
     const val LINUX_WORKSPACE_PATH = "/workspace"
 
     @Volatile private var appContext: Context? = null
@@ -53,9 +56,21 @@ internal object TerminalRuntime {
     val rootAvailable: Boolean get() = RootAccess.isGranted
     val publicStorageGranted: Boolean get() = appContext != null && android.os.Environment.isExternalStorageManager()
     val nativeLibraryDir: File? get() = appContext?.applicationInfo?.nativeLibraryDir?.let(::File)
-    val userWorkspacePath: String get() = appContext?.let {
-        TerminalPrivateStorage.workspace(it.filesDir).absolutePath
-    } ?: File(System.getProperty("java.io.tmpdir"), "eta-terminal-workspace").absolutePath
+
+    /** 具备所有文件访问权限时返回公开工作区目录；未授权或单测环境下返回 null。 */
+    fun resolvePublicWorkspaceDir(): File? {
+        if (!publicStorageGranted) return null
+        val dir = File(ROOT_WORKSPACE_PATH)
+        return runCatching {
+            if ((dir.isDirectory || dir.mkdirs()) && dir.canRead() && dir.canWrite()) dir else null
+        }.getOrNull()
+    }
+
+    val userWorkspacePath: String get() = resolvePublicWorkspaceDir()?.absolutePath
+        ?: appContext?.let {
+            TerminalPrivateStorage.workspace(it.filesDir).absolutePath
+        }
+        ?: File(System.getProperty("java.io.tmpdir"), "eta-terminal-workspace").absolutePath
     val temporaryDirectory: File get() = appContext?.let { File(it.cacheDir, "terminal/proot") }
         ?: File(System.getProperty("java.io.tmpdir"), "eta-proot")
 

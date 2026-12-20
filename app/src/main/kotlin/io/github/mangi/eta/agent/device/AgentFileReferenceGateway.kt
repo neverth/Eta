@@ -9,6 +9,7 @@ import io.github.mangi.eta.agent.model.AgentFileReference
 import io.github.mangi.eta.agent.model.AgentFileReferenceKind
 import io.github.mangi.eta.agent.model.hasUnsupportedControlCharacter
 import io.github.mangi.eta.agent.terminal.TerminalPrivateStorage
+import io.github.mangi.eta.agent.terminal.TerminalRuntime
 import io.github.mangi.eta.core.AgentLogger
 import java.io.File
 import java.io.IOException
@@ -195,7 +196,8 @@ internal class AgentFileReferenceGateway(
         )
 
         internal fun importDocumentUri(context: Context, uri: Uri): Resolution {
-            val workspace = TerminalPrivateStorage.workspace(context.filesDir)
+            val workspace = TerminalRuntime.resolvePublicWorkspaceDir()
+                ?: TerminalPrivateStorage.workspace(context.filesDir)
             val importDirectory = File(workspace, "imports/${UUID.randomUUID()}")
             var completed = false
             return try {

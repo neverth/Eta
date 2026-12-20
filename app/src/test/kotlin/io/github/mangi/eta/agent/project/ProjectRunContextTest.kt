@@ -82,7 +82,8 @@ class ProjectRunContextTest {
         assertEquals("/data/local/custom/app", resolvedUnmounted!!.androidCwd)
         assertNull(resolvedUnmounted.linuxCwd)
 
-        // Root + Chroot 模式下：/data/local/tmp/eta/<dir> 映射到 /workspace/<dir>，其他 /data/local/tmp 同路径映射。
+        // Root + Chroot 模式下：公开工作区/<dir> 映射到 /workspace/<dir>，其他 /data/local/tmp 同路径映射。
+        val rootWs = io.github.mangi.eta.agent.terminal.TerminalRuntime.ROOT_WORKSPACE_PATH
         val chrootRootfs = tempFolder.newFolder("chroot-rootfs")
         val chrootContext = TerminalExecutionContext(
             linuxEnvironment = TerminalEnvironment.ALPINE,
@@ -98,17 +99,17 @@ class ProjectRunContextTest {
         val resolvedChrootWs = ProjectWorkingDirResolver.resolve(chrootWorkspaceProject, chrootContext)
         assertNotNull(resolvedChrootWs)
         assertEquals("/workspace/daily-chat", resolvedChrootWs!!.linuxCwd)
-        assertEquals("/data/local/tmp/eta/daily-chat", resolvedChrootWs.androidCwd)
+        assertEquals("$rootWs/daily-chat", resolvedChrootWs.androidCwd)
 
         val chrootLocalProject = Project(
             id = "p-chroot-local",
             name = "Daily Chat Local",
             workingDirKind = ProjectWorkingDirKind.ANDROID,
-            workingDirPath = "/data/local/tmp/eta/daily-chat/",
+            workingDirPath = "$rootWs/daily-chat/",
         )
         val resolvedChrootLocal = ProjectWorkingDirResolver.resolve(chrootLocalProject, chrootContext)
         assertNotNull(resolvedChrootLocal)
-        assertEquals("/data/local/tmp/eta/daily-chat", resolvedChrootLocal!!.androidCwd)
+        assertEquals("$rootWs/daily-chat", resolvedChrootLocal!!.androidCwd)
         assertEquals("/workspace/daily-chat", resolvedChrootLocal.linuxCwd)
 
         val chrootTmpProject = Project(
@@ -152,7 +153,7 @@ class ProjectRunContextTest {
         )
         val resolvedWorkspace = ProjectWorkingDirResolver.resolve(workspaceProject, context)!!
         assertEquals("/workspace/app", resolvedWorkspace.linuxCwd)
-        assertEquals("/data/local/tmp/eta/app", resolvedWorkspace.androidCwd)
+        assertEquals("${io.github.mangi.eta.agent.terminal.TerminalRuntime.ROOT_WORKSPACE_PATH}/app", resolvedWorkspace.androidCwd)
         assertFalse(resolvedWorkspace.linuxPrivate)
 
         val mountProject = workspaceProject.copy(workingDirPath = "/workspace/mounts/code/repo")
@@ -166,7 +167,7 @@ class ProjectRunContextTest {
         assertTrue(resolvedHome.linuxPrivate)
         // rootfs 内部目录不作为 Android 默认 cwd，但会在项目说明中给出对应路径。
         val runContext = ProjectRunContext(homeProject, resolvedHome, guide = null)
-        assertEquals("/data/local/tmp/eta", runContext.applyTo(context).androidCwdFor("root"))
+        assertEquals(io.github.mangi.eta.agent.terminal.TerminalRuntime.ROOT_WORKSPACE_PATH, runContext.applyTo(context).androidCwdFor("root"))
         assertTrue(runContext.buildSystemGuidance().contains("Linux rootfs"))
 
         assertNull(ProjectRepository.normalizeLinuxPath("relative/path"))

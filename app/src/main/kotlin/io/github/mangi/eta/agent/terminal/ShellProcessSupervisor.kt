@@ -27,7 +27,7 @@ internal class ShellProcessSupervisor(
         const val DEFAULT_PTY_COLS = 120
         const val DEFAULT_PTY_ROWS = 40
         const val PTY_TERM_TYPE = "xterm-256color"
-        const val BUSYBOX_APPLET_DIR = "${TerminalRuntime.ROOT_WORKSPACE_PATH}/.busybox"
+        const val BUSYBOX_APPLET_DIR = "${TerminalRuntime.ROOT_INTERNAL_DIR}/.busybox"
 
         fun isAndroidRuntime(): Boolean =
             System.getProperty("java.vm.name").orEmpty().equals("Dalvik", ignoreCase = true) ||
@@ -88,15 +88,15 @@ internal class ShellProcessSupervisor(
             return null
         }
         val process = runCatching {
-            val builder = if (identity == "root") {
-                ProcessBuilder("su", "-c", launcher)
+            if (identity == "root") {
+                io.github.mangi.eta.agent.device.RootBridgeClient.startRootCommand(launcher, mergeStderr)
             } else {
-                ProcessBuilder("sh", "-c", launcher)
+                val builder = ProcessBuilder("sh", "-c", launcher)
+                if (environment == TerminalEnvironment.ANDROID) {
+                    builder.environment()["HOME"] = TerminalRuntime.userWorkspacePath
+                }
+                builder.redirectErrorStream(mergeStderr).start()
             }
-            if (identity == "user" && environment == TerminalEnvironment.ANDROID) {
-                builder.environment()["HOME"] = TerminalRuntime.userWorkspacePath
-            }
-            builder.redirectErrorStream(mergeStderr).start()
         }.getOrElse {
             ownershipFile.delete()
             return null
@@ -345,8 +345,11 @@ internal class ShellProcessSupervisor(
                 "\"${'$'}eta_busybox\" chown 2000:2000 /data/local/tmp 2>/dev/null || true; " +
                 "\"${'$'}eta_busybox\" chmod 0771 /data/local/tmp 2>/dev/null || true; " +
                 "fi; " +
-                "if [ ! -d /data/local/tmp/eta ]; then " +
-                "\"${'$'}eta_busybox\" mkdir -p /data/local/tmp/eta || mkdir -p /data/local/tmp/eta || " +
+                "if [ ! -d ${TerminalRuntime.ROOT_INTERNAL_DIR} ]; then " +
+                "\"${'$'}eta_busybox\" mkdir -p ${TerminalRuntime.ROOT_INTERNAL_DIR} || mkdir -p ${TerminalRuntime.ROOT_INTERNAL_DIR} || true; " +
+                "fi; " +
+                "if [ ! -d ${TerminalRuntime.ROOT_WORKSPACE_PATH} ]; then " +
+                "\"${'$'}eta_busybox\" mkdir -p ${TerminalRuntime.ROOT_WORKSPACE_PATH} || mkdir -p ${TerminalRuntime.ROOT_WORKSPACE_PATH} || " +
                 "{ echo '${mountFailedPrefix}${LinuxLaunchDiagnostics.STAGE_WORKSPACE_MKDIR}' >&2; exit $mountExit; }; " +
                 "fi; "
         // Alpine 的 /bin/sh 是指向 /bin/busybox 的绝对符号链接，Android 侧 -x 会按宿主根目录
@@ -406,8 +409,8 @@ internal class ShellProcessSupervisor(
             fi
             [ -d /data/local/tmp ] || eta_fail_mount ${LinuxLaunchDiagnostics.STAGE_LOCAL_TMP_MKDIR}
             eta_mount_required /data/local/tmp "${'$'}eta_rootfs/data/local/tmp" bind local_tmp
-            [ -d /data/local/tmp/eta ] || eta_fail_mount ${LinuxLaunchDiagnostics.STAGE_WORKSPACE_MKDIR}
-            eta_mount_required /data/local/tmp/eta "${'$'}eta_rootfs/workspace" bind workspace
+            [ -d ${TerminalRuntime.ROOT_WORKSPACE_PATH} ] || eta_fail_mount ${LinuxLaunchDiagnostics.STAGE_WORKSPACE_MKDIR}
+            eta_mount_required ${TerminalRuntime.ROOT_WORKSPACE_PATH} "${'$'}eta_rootfs/workspace" bind workspace
         """.trimIndent()
     }
 
@@ -543,15 +546,14 @@ internal class ShellProcessSupervisor(
             command
         }
         val process = runCatching {
-            val builder = if (metadata.identity == "root") {
-                ProcessBuilder("su", "-c", guardedCommand)
+            if (metadata.identity == "root") {
+                io.github.mangi.eta.agent.device.RootBridgeClient.startRootCommand(guardedCommand, mergeStderr = true)
             } else {
                 ProcessBuilder("sh", "-c", guardedCommand)
+                    .redirectOutput(File("/dev/null"))
+                    .redirectError(File("/dev/null"))
+                    .start()
             }
-            builder
-                .redirectOutput(File("/dev/null"))
-                .redirectError(File("/dev/null"))
-                .start()
         }.getOrNull() ?: return
         runCatching { process.outputStream.close() }
         val finished = runCatching {

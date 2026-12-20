@@ -35,7 +35,7 @@ internal class DetachedTaskSupervisor(
     private val releaseUserLease: (String) -> Unit = TerminalRuntime::releaseUserTask,
 ) {
     companion object {
-        const val DEFAULT_DAEMON_DIR = "/data/local/tmp/eta/daemon"
+        const val DEFAULT_DAEMON_DIR = "${TerminalRuntime.ROOT_INTERNAL_DIR}/daemon"
         const val LINUX_DAEMON_DIR = "/workspace/daemon"
         const val MAX_TASKS = 8
         const val MAX_RETAINED_RECORDS = 32
@@ -486,12 +486,13 @@ internal class DetachedTaskSupervisor(
             }
         }
         val process = runCatching {
-            val builder = if (identity == "root") {
-                ProcessBuilder("su", "-c", payload)
+            if (identity == "root") {
+                io.github.mangi.eta.agent.device.RootBridgeClient.startRootCommand(payload, mergeStderr = true)
             } else {
                 ProcessBuilder("sh", "-c", payload)
+                    .redirectErrorStream(true)
+                    .start()
             }
-            builder.redirectErrorStream(true).start()
         }.getOrElse {
             return OneShotShellResult(-1, ByteArray(0), (it.message ?: "无法启动进程").toByteArray())
         }

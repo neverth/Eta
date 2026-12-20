@@ -32,9 +32,7 @@ internal class BoundedRootCommandExecutor(
         if (!rootAvailable()) return Result.failed("ROOT_REQUIRED")
         val envelope = RootCommandEnvelope(command)
         val process = runCatching {
-            ProcessBuilder("su", "-c", envelope.script)
-                .redirectErrorStream(false)
-                .start()
+            RootBridgeClient.startRootCommand(envelope.script, mergeStderr = false)
         }.getOrElse {
             return Result.failed("ROOT_UNAVAILABLE")
         }

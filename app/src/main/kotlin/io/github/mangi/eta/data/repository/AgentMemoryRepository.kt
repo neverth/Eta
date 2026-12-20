@@ -60,9 +60,11 @@ internal class AgentMemoryException(
 /** 单一 MEMORY.md 的有界、原子文件存储。 */
 internal class AgentMemoryStore(
     rootDir: File,
+    directFile: File? = null,
 ) {
-    private val memoryDir = File(rootDir, DIRECTORY_NAME)
-    private val atomicFile = AtomicFile(File(memoryDir, FILE_NAME))
+    private val memoryDir = directFile?.parentFile ?: File(rootDir, DIRECTORY_NAME)
+    private val targetFile = directFile ?: File(memoryDir, FILE_NAME)
+    private val atomicFile = AtomicFile(targetFile)
     private val lock = Any()
 
     fun snapshot(): AgentMemorySnapshot = synchronized(lock) {
@@ -174,14 +176,23 @@ internal class AgentMemoryStore(
             atomicFile.finishWrite(output)
         } catch (throwable: Throwable) {
             atomicFile.failWrite(output)
-            throw AgentMemoryException(
-                code = "MEMORY_WRITE_FAILED",
-                message = AppStrings.get(
-                    R.string.repo_err_memory_save_failed,
-                    "无法保存记忆文件",
-                ),
-                cause = throwable,
-            )
+            // Android 公共存储 (FUSE / MediaProvider) 上 renameTo 覆盖既有文件偶发失败，回退为直接覆写并同步刷盘
+            val fallbackOk = runCatching {
+                java.io.FileOutputStream(targetFile, false).use { fos ->
+                    fos.write(bytes)
+                    fos.fd.sync()
+                }
+            }.isSuccess
+            if (!fallbackOk) {
+                throw AgentMemoryException(
+                    code = "MEMORY_WRITE_FAILED",
+                    message = AppStrings.get(
+                        R.string.repo_err_memory_save_failed,
+                        "无法保存记忆文件",
+                    ),
+                    cause = throwable,
+                )
+            }
         }
     }
 
@@ -327,37 +338,51 @@ internal class AgentMemoryStore(
 
 internal object AgentMemoryRepository {
     @Volatile
-    private lateinit var store: AgentMemoryStore
+    private lateinit var fallbackStore: AgentMemoryStore
+    @Volatile
+    private var publicStore: AgentMemoryStore? = null
 
     fun init(context: Context) {
-        if (!::store.isInitialized) {
-            store = AgentMemoryStore(context.applicationContext.filesDir)
+        if (!::fallbackStore.isInitialized) {
+            fallbackStore = AgentMemoryStore(context.applicationContext.filesDir)
         }
     }
 
-    fun snapshot(): AgentMemorySnapshot {
+    /** 授予公开目录访问权限时优先使用 /sdcard/Documents/YangAssistant/MEMORY.md，未授权或单测环境回退私有目录。 */
+    private fun activeStore(): AgentMemoryStore {
         ensureInitialized()
-        return store.snapshot()
+        val publicDir = io.github.mangi.eta.agent.terminal.TerminalRuntime.resolvePublicWorkspaceDir()
+            ?: return fallbackStore
+        val publicFile = File(publicDir, "MEMORY.md")
+        val existing = publicStore
+        val resolved = if (existing != null) {
+            existing
+        } else {
+            AgentMemoryStore(rootDir = publicDir, directFile = publicFile).also { publicStore = it }
+        }
+        // 首次切到公开目录时，如公开文件尚不存在但私有目录已有旧记忆，自动平滑迁移一次
+        if (!publicFile.exists()) {
+            runCatching {
+                val legacy = fallbackStore.snapshot().content
+                if (legacy.isNotBlank()) {
+                    resolved.replaceAll(legacy)
+                }
+            }
+        }
+        return resolved
     }
+
+    fun snapshot(): AgentMemorySnapshot = activeStore().snapshot()
 
     fun read(
         query: String? = null,
         startLine: Int = 1,
         maxChars: Int = AgentMemoryStore.DEFAULT_READ_CHARS,
-    ): AgentMemoryReadResult {
-        ensureInitialized()
-        return store.read(query, startLine, maxChars)
-    }
+    ): AgentMemoryReadResult = activeStore().read(query, startLine, maxChars)
 
-    fun mutate(mutation: AgentMemoryMutation): AgentMemoryWriteResult {
-        ensureInitialized()
-        return store.mutate(mutation)
-    }
+    fun mutate(mutation: AgentMemoryMutation): AgentMemoryWriteResult = activeStore().mutate(mutation)
 
-    fun replaceAll(content: String): AgentMemorySnapshot {
-        ensureInitialized()
-        return store.replaceAll(content)
-    }
+    fun replaceAll(content: String): AgentMemorySnapshot = activeStore().replaceAll(content)
 
     fun enabledFlow(): Flow<Boolean> = SettingsDataStore.memoryEnabledFlow()
 
@@ -366,7 +391,7 @@ internal object AgentMemoryRepository {
     suspend fun setEnabled(enabled: Boolean) = SettingsDataStore.setMemoryEnabled(enabled)
 
     private fun ensureInitialized() {
-        check(::store.isInitialized) {
+        check(::fallbackStore.isInitialized) {
             "AgentMemoryRepository.init(context) must be called in Application.onCreate()"
         }
     }

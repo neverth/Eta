@@ -24,7 +24,8 @@ class TerminalPathMappingTest {
     @Test fun androidPathsMapIntoLinuxWithMostSpecificSharedFolderFirst() {
         assertEquals("/workspace/mounts/app/src", chroot.linuxPathOf("/storage/emulated/0/Code/app/src"))
         assertEquals("/workspace/mounts/code/other", chroot.linuxPathOf("/storage/emulated/0/Code/other"))
-        assertEquals("/workspace/repo", chroot.linuxPathOf("/data/local/tmp/eta/repo/"))
+        assertEquals("/workspace/repo", chroot.linuxPathOf("${TerminalRuntime.ROOT_WORKSPACE_PATH}/repo/"))
+        assertEquals("/workspace/repo", chroot.linuxPathOf("/sdcard/Documents/YangAssistant/repo/"))
         assertEquals("/sdcard/Download", chroot.linuxPathOf("/sdcard/Download"))
         assertEquals("/data/local/tmp/tools", chroot.linuxPathOf("/data/local/tmp/tools"))
         assertNull(chroot.linuxPathOf("/data/data/com.example"))
@@ -32,15 +33,15 @@ class TerminalPathMappingTest {
 
     @Test fun hostMountPointsAreNeverTreatedAsSharedContent() {
         // chroot 宿主工作区下的 mounts 只是空挂载点，真实内容在共享文件夹源目录。
-        assertNull(chroot.linuxPathOf("/data/local/tmp/eta/mounts/code"))
-        assertEquals("/workspace/mountsfile", chroot.linuxPathOf("/data/local/tmp/eta/mountsfile"))
+        assertNull(chroot.linuxPathOf("${TerminalRuntime.ROOT_WORKSPACE_PATH}/mounts/code"))
+        assertEquals("/workspace/mountsfile", chroot.linuxPathOf("${TerminalRuntime.ROOT_WORKSPACE_PATH}/mountsfile"))
     }
 
     @Test fun linuxPathsMapBackToAndroid() {
         assertEquals("/storage/emulated/0/Code/app/src", chroot.androidPathOf("/workspace/mounts/app/src"))
         assertNull(chroot.androidPathOf("/workspace/mounts/unknown"))
         assertNull(chroot.androidPathOf("/workspace/mounts"))
-        assertEquals("/data/local/tmp/eta/repo", chroot.androidPathOf("/workspace/repo"))
+        assertEquals("${TerminalRuntime.ROOT_WORKSPACE_PATH}/repo", chroot.androidPathOf("/workspace/repo"))
         assertEquals("/data/user/0/eta/files/terminal/debian/rootfs/root/app", chroot.androidPathOf("/root/app"))
         assertTrue(chroot.isLinuxPrivatePath("/root/app"))
         assertFalse(chroot.isLinuxPrivatePath("/workspace/repo"))
