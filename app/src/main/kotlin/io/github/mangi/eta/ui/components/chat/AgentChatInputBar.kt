@@ -571,13 +571,15 @@ internal fun AgentChatInputBar(
                                         if (showPrimaryStop) {
                                             onStop()
                                         } else {
-                                            submitCurrentDraft(false)
+                                            // 流式运行中轻点默认直接插话引导（Steer），与 DSH 交互一致
+                                            submitCurrentDraft(showStreamingSend)
                                         }
                                     },
                                     onLongClick = if (showStreamingSend) {
                                         {
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            submitCurrentDraft(true)
+                                            // 长按转为排队等待本轮结束
+                                            submitCurrentDraft(false)
                                         }
                                     } else {
                                         null
